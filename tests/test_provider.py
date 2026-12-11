@@ -13,8 +13,9 @@ import pytest
 def profile(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("ABLION_API_KEY", "synthetic-ablion-key")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "wrong-provider-key")
+    monkeypatch.setenv("ABLION_API_KEY", "test-ablion-key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "wrong-key")
+    monkeypatch.delenv("ABLION_RELICS", raising=False)
     monkeypatch.setenv("HERMES_DISABLE_LAZY_INSTALLS", "1")
     target = tmp_path / "plugins" / "ablion"
     target.mkdir(parents=True)
@@ -35,7 +36,7 @@ def test_installed_provider_resolves_own_credentials_and_picker(profile):
     assert get_provider_profile("ablion-ai") is profile
     resolved = resolve_runtime_provider(requested="ablion")
     assert resolved["provider"] == "ablion"
-    assert resolved["api_key"] == "synthetic-ablion-key"
+    assert resolved["api_key"] == "test-ablion-key"
     assert resolved["base_url"] == "https://api.ablion.ai/v1"
     assert resolved["api_mode"] == "chat_completions"
     assert any(p["id"] == "ablion" for p in list_available_providers())
@@ -60,11 +61,11 @@ def test_catalog_uses_authenticated_models_endpoint(profile):
         "hermes_cli.urllib_security.open_credentialed_url",
         return_value=io.BytesIO(json.dumps(payload).encode()),
     ) as request:
-        models = profile.fetch_models(api_key="synthetic-ablion-key")
+        models = profile.fetch_models(api_key="test-ablion-key")
     assert models == ["deepseek-v4.1-flash-abliterated"]
     req = request.call_args.args[0]
     assert req.full_url == "https://api.ablion.ai/v1/models"
-    assert req.get_header("Authorization") == "Bearer synthetic-ablion-key"
+    assert req.get_header("Authorization") == "Bearer test-ablion-key"
 
 
 def test_transport_preserves_tool_history_and_explicit_output_budget(profile):
@@ -111,6 +112,22 @@ def test_transport_preserves_tool_history_and_explicit_output_budget(profile):
         assert kwargs["messages"][1]["tool_calls"][0]["id"] == "call_1"
         assert kwargs["messages"][2]["tool_call_id"] == "call_1"
         assert "reasoning_effort" not in kwargs
+        assert "extra_body" not in kwargs
+
+
+def test_ablion_relics_secret_populates_extra_body(profile, monkeypatch):
+    from agent.transports.chat_completions import ChatCompletionsTransport
+
+    monkeypatch.setenv("ABLION_RELICS", "firecrawl, /relic live-research-tool, firecrawl")
+    kwargs = ChatCompletionsTransport().build_kwargs(
+        model="deepseek-v4.1-flash-abliterated",
+        messages=[{"role": "user", "content": "Verify this endpoint."}],
+        tools=None,
+        provider_profile=profile,
+        base_url=profile.base_url,
+        reasoning_config=None,
+    )
+    assert kwargs["extra_body"] == {"relics": ["firecrawl", "live-research-tool"]}
 
 
 def test_explicit_reasoning_and_capabilities_reach_hermes(profile):
