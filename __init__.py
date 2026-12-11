@@ -1,7 +1,10 @@
 """ABLION Zero-Data-Retention and abliterated models for Hermes Agent."""
 
+from agent.secret_scope import get_secret
 from providers import register_provider
 from providers.base import ProviderProfile
+
+MAX_ACTIVE_RELICS = 4
 
 EFFORT_ALIASES = {
     "off": "none",
@@ -63,8 +66,34 @@ CONTEXT_WINDOWS = {
 MODELS = tuple(CONTEXT_WINDOWS.keys())
 
 
+def parse_configured_relics(raw_value=None):
+    """Normalize comma- or semicolon-delimited Relic slugs (up to 4 active Relics)."""
+    raw = str(raw_value if raw_value is not None else (get_secret("ABLION_RELICS") or "")).strip()
+    if not raw:
+        return []
+    slugs = []
+    for part in raw.replace(";", ",").split(","):
+        cleaned = part.strip().lower()
+        if cleaned.startswith("/relic "):
+            cleaned = cleaned[7:].strip()
+        elif cleaned.startswith("/"):
+            cleaned = cleaned[1:].strip()
+        cleaned = cleaned.replace("_", "-")
+        if cleaned and cleaned not in slugs:
+            slugs.append(cleaned)
+        if len(slugs) >= MAX_ACTIVE_RELICS:
+            break
+    return slugs
+
+
 class AblionProfile(ProviderProfile):
-    """Map Hermes reasoning controls to ABLION's Chat Completions reasoning_effort."""
+    """Map Hermes reasoning controls and optional ABLION_RELICS into Chat Completions."""
+
+    def build_extra_body(self, **context):
+        relics = parse_configured_relics()
+        if not relics:
+            return {}
+        return {"relics": relics}
 
     def build_api_kwargs_extras(self, *, reasoning_config=None, model=None, **context):
         if not reasoning_config or model in NON_REASONING_MODELS:
@@ -89,7 +118,7 @@ register_provider(AblionProfile(
     name="ablion",
     aliases=("ablion-ai",),
     display_name="ABLION",
-    description="ABLION Zero-Data-Retention and abliterated models",
+    description="ABLION Zero-Data-Retention and abliterated models with Relic runtime support",
     signup_url="https://www.ablion.ai/api-keys",
     env_vars=("ABLION_API_KEY",),
     base_url="https://api.ablion.ai/v1",
