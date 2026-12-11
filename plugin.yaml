@@ -1,10 +1,10 @@
 name: ablion
 kind: model-provider
-version: "1.0.0"
-description: ABLION Zero-Data-Retention and abliterated models through an OpenAI-compatible API.
+version: "1.1.0"
+description: ABLION Zero-Data-Retention and abliterated models with Relic runtime support through an OpenAI-compatible API.
 author: ABLION (AblionAI)
 license: MIT
-homepage: https://www.ablion.ai/developers
+homepage: https://www.ablion.ai/developers#hermes
 requires_hermes: ">=1.0.0"
 requires_env:
   - ABLION_API_KEY
